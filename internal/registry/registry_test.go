@@ -572,6 +572,48 @@ func TestPollProviderOverrides(t *testing.T) {
 	})
 }
 
+// By default, only a provider may publish its own advertisements. Another
+// publisher needs a policy that allows it: the provider's entry in
+// PublishersForProvider, which replaces the default rule, or PublishExcept.
+func TestRegistry_DefaultPolicyAllowsOnlyProviderToPublish(t *testing.T) {
+	ctx := t.Context()
+	cfg := config.NewDiscovery()
+	r, err := New(ctx, cfg, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { r.Close() })
+
+	addrInfos := random.AddrInfos(4, 1)
+	prov, pub := addrInfos[0], addrInfos[1]
+	otherID, otherProvID := addrInfos[2].ID, addrInfos[3].ID
+	require.True(t, r.PublishAllowed(prov.ID, prov.ID), "provider should publish for itself")
+	require.False(t, r.PublishAllowed(pub.ID, prov.ID), "publisher should not publish for another provider by default")
+	// Nor may the indexer sync the provider's chain from that publisher.
+	err = r.Update(ctx, prov, pub, cid.Undef, nil, 0)
+	require.ErrorIs(t, err, ErrCannotPublish)
+	require.NoError(t, r.Update(ctx, prov, prov, cid.Undef, nil, 0))
+
+	cfg.Policy.PublishersForProvider = []config.PublishersPolicy{{
+		Provider: prov.ID.String(),
+		Except:   []string{pub.ID.String()},
+	}}
+	require.NoError(t, r.SetPolicy(cfg.Policy))
+	require.True(t, r.PublishAllowed(pub.ID, prov.ID), "publisher allowed for the provider")
+	require.False(t, r.PublishAllowed(otherID, prov.ID), "only the listed publisher is allowed")
+	require.False(t, r.PublishAllowed(pub.ID, otherProvID), "publisher allowed only for the listed provider")
+	require.NoError(t, r.Update(ctx, prov, pub, cid.Undef, nil, 0))
+
+	// otherProvID has no entry of its own, so the default rule applies to it.
+	cfg.Policy.PublishExcept = []string{pub.ID.String()}
+	require.NoError(t, r.SetPolicy(cfg.Policy))
+	require.True(t, r.PublishAllowed(pub.ID, otherProvID), "publisher allowed for every provider")
+	require.False(t, r.PublishAllowed(otherID, otherProvID), "only the excepted publisher is allowed")
+	// The provider's own entry replaces the default rule.
+	cfg.Policy.PublishExcept = []string{otherID.String()}
+	require.NoError(t, r.SetPolicy(cfg.Policy))
+	require.True(t, r.PublishAllowed(otherID, otherProvID), "excepted publisher allowed for a provider without an entry")
+	require.False(t, r.PublishAllowed(otherID, prov.ID), "the provider's entry, not PublishExcept, decides")
+}
+
 func TestRegistry_RegisterOrUpdateToleratesEmptyPublisherAddrs(t *testing.T) {
 	ctx := t.Context()
 	cfg := config.NewDiscovery()

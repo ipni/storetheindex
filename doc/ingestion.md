@@ -197,6 +197,13 @@ Advertisement blocks are stored via the link system write opener
    is present in the context,
 4. writes the block to the temporary datastore (`dsTmp`).
 
+The policy is `Discovery.Policy` (see [config.md](config.md#discoverypolicy)).
+By default (`Publish: false`) only the provider's own key may sign its ads.
+A rejected ad stops the sync of the whole chain, and no newer ad of the chain
+is ingested, because a policy reload may later allow the signer. A chain that
+has an older ad signed by another key therefore needs that signer allowed for
+the provider.
+
 When the walk completes, the subscriber emits a `dagsync.SyncFinished` event
 carrying the head CID, publisher peer ID, and the count of ads synced.
 

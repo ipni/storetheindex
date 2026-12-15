@@ -37,7 +37,7 @@
     "Policy": {
       "Allow": true,
       "Except": null,
-      "Publish": true,
+      "Publish": false,
       "PublishExcept": null
     },
     "PollInterval": "24h0m0s",

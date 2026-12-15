@@ -22,14 +22,18 @@ type Policy struct {
 	// and Allow=false means that Except is an allow-list.
 	Except []string
 	// Publish is the default Allow policy when a provider has no policy in
-	// PublisherForProviders. It determines if any peers are allowed to publish
-	// advertisements for a provider with a differen peer ID.
+	// PublishersForProvider. It determines if any peers are allowed to publish
+	// advertisements for a provider with a different peer ID. It is false by
+	// default: an advertisement must be signed by its provider, and its chain
+	// must be published by the provider, unless PublishExcept or the
+	// provider's entry in PublishersForProvider allows the other peer.
 	Publish bool
-	// PublisherExcept is a list of peer IDs that are exceptions to the default
+	// PublishExcept is a list of peer IDs that are exceptions to the default
 	// Publish policy.
 	PublishExcept []string
 	// PublishersForProvider is a list of policies specifying which publishers
 	// are allowed to publish advertisements on behalf of a specified provider.
+	// A provider's policy here replaces Publish and PublishExcept for it.
 	PublishersForProvider []PublishersPolicy
 }
 
@@ -37,7 +41,7 @@ type PublishersPolicy struct {
 	// Provider is the provider peer ID this policy pertains to.
 	Provider string
 	// Allow determines whether a peer is allowed or blocked from publishing
-	// advertisements on behalf of a provider with a differen peer ID.
+	// advertisements on behalf of a provider with a different peer ID.
 	Allow bool
 	// Except is a list of peer IDs that are exceptions to the Allow
 	// policy.
@@ -47,7 +51,6 @@ type PublishersPolicy struct {
 // NewPolicy returns Policy with values set to their defaults.
 func NewPolicy() Policy {
 	return Policy{
-		Allow:   true,
-		Publish: true,
+		Allow: true,
 	}
 }

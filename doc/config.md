@@ -165,9 +165,28 @@ IP addresses.
 | --- | --- | --- |
 | `Allow` | `true` | Default rule: allow everyone (`true`) or allow no one (`false`). |
 | `Except` | `[]` | Peer IDs that are exceptions to `Allow`. With `Allow: true` this is a deny-list; with `Allow: false` this is an allow-list. |
-| `Publish` | `true` | Default rule for whether a peer may publish advertisements for a *different* provider ID. |
+| `Publish` | `false` | Default rule for whether a peer may publish advertisements for a *different* provider ID. See below. |
 | `PublishExcept` | `[]` | Peer IDs that are exceptions to `Publish`. |
 | `PublishersForProvider` | `[]` | Optional finer rules: which publishers may act for a specific provider (see below). |
+
+The publish policy decides two things for a provider. Both need the peer to be
+the provider itself, or a peer the policy allows for that provider:
+
+- **Who signs its advertisements.** An ad signed by another key is rejected,
+  and the sync of its chain stops there (see
+  [ingestion.md](ingestion.md)).
+- **Which peer publishes its chain.** When a provider is new, or its publisher
+  changes, the indexer refuses a publisher other than the provider (`publisher
+  not allowed to publish to other provider`), even when the provider signed
+  every ad. So a provider whose chain is served by a separate publisher host
+  needs that publisher allowed. A provider already registered keeps its
+  publisher.
+
+A provider's `PublishersForProvider` entry, when there is one, replaces
+`Publish` and `PublishExcept` for that provider; they do not add up. With the
+default `Publish: false`, allow a separate publisher with a
+`PublishersForProvider` entry for its provider, or for every provider with
+`PublishExcept`.
 
 #### `PublishersForProvider` entries
 
