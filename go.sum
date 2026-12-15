@@ -349,8 +349,8 @@ github.com/ipni/go-indexer-core v0.11.0 h1:rAiy6fwYVs8nIr0jpNyPbUNFsWK5M55FZnoT8
 github.com/ipni/go-indexer-core v0.11.0/go.mod h1:/tkmWVO3J7Wqr/PSWDMNir1hxCZqvJCHBGo1n3fXPcY=
 github.com/ipni/go-libipni v0.10.0 h1:gNcdvhcaEpjcefnrSImDrvO/m4s4USInMNbKGqL8mnY=
 github.com/ipni/go-libipni v0.10.0/go.mod h1:3WnFRnpSIV4AA2lshXZU0IuBRmwWpbJulfotIOX3o+M=
-github.com/ipni/relayx v1.2.0 h1:lEYXjtUdhXEuSNbUq9Akh0MUJyb/c1zoXvUXG/RpLFc=
-github.com/ipni/relayx v1.2.0/go.mod h1:S3oYv8U84DpvyN3+ik/jpFezFybkwFYXcUwKlIsSW/w=
+github.com/ipni/relayx v1.2.1 h1:hVKB3bxV8Q9BmDXz4id4sgk71coIbdEemHz0QBnxxhI=
+github.com/ipni/relayx v1.2.1/go.mod h1:S3oYv8U84DpvyN3+ik/jpFezFybkwFYXcUwKlIsSW/w=
 github.com/jackpal/go-nat-pmp v1.0.2 h1:KzKSgb7qkJvOUTqYl9/Hg/me3pWgBmERKrTGD7BdWus=
 github.com/jackpal/go-nat-pmp v1.0.2/go.mod h1:QPH045xvCAeXUZOxsnwmrtiCoxIr9eob+4orBN1SBKc=
 github.com/jbenet/go-temp-err-catcher v0.1.0 h1:zpb3ZH6wIE8Shj2sKS+khgRvf7T7RABoLk/+KKHggpk=

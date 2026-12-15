@@ -25,7 +25,7 @@ require (
 	github.com/ipld/go-ipld-prime v0.24.0
 	github.com/ipni/go-indexer-core v0.11.0
 	github.com/ipni/go-libipni v0.10.0
-	github.com/ipni/relayx v1.2.0
+	github.com/ipni/relayx v1.2.1
 	github.com/libp2p/go-libp2p v0.51.0
 	github.com/multiformats/go-multiaddr v0.16.1
 	github.com/multiformats/go-multicodec v0.10.0
