@@ -163,3 +163,26 @@ func TestPublishersForProvider(t *testing.T) {
 	require.True(t, p.PublishAllowed(otherID, prov2))
 	require.False(t, p.PublishAllowed(otherID, prov1))
 }
+
+func TestCopyRemovesPublishersForProvider(t *testing.T) {
+	prov := random.Peers(1)[0]
+
+	p, err := policy.New(config.Policy{
+		Allow: true,
+		PublishersForProvider: []config.PublishersPolicy{
+			{
+				Provider: prov.String(),
+				Except:   []string{exceptIDStr},
+			},
+		},
+	})
+	require.NoError(t, err)
+	require.True(t, p.PublishAllowed(exceptID, prov))
+
+	// A new policy with no PublishersForProvider removes the old entries.
+	other, err := policy.New(config.Policy{Allow: true})
+	require.NoError(t, err)
+	p.Copy(other)
+	require.False(t, p.PublishAllowed(exceptID, prov), "removed entry still allows publisher")
+	require.True(t, p.PublishAllowed(prov, prov))
+}

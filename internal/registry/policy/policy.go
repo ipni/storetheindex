@@ -120,6 +120,7 @@ func (p *Policy) Copy(other *Policy) {
 	other.rwmutex.RLock()
 	p.allow = peerutil.NewPolicy(other.allow.Default(), other.allow.Except()...)
 	p.publish = peerutil.NewPolicy(other.publish.Default(), other.publish.Except()...)
+	p.publishForProvider = nil
 	if len(other.publishForProvider) != 0 {
 		p.publishForProvider = make(map[peer.ID]peerutil.Policy, len(other.publishForProvider))
 		for k, v := range other.publishForProvider {
