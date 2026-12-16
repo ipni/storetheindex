@@ -14,6 +14,9 @@ type Policy struct {
 	publish peerutil.Policy
 	// publishForProvider contains a publish policy for a specific provider.
 	publishForProvider map[peer.ID]peerutil.Policy
+	// signersForProvider contains, for a provider, the keys other than its
+	// own that may sign its advertisements.
+	signersForProvider map[peer.ID]map[peer.ID]struct{}
 	rwmutex            sync.RWMutex
 }
 
@@ -44,10 +47,34 @@ func New(cfg config.Policy) (*Policy, error) {
 		}
 	}
 
+	var signersForProvider map[peer.ID]map[peer.ID]struct{}
+	if len(cfg.SignersForProvider) != 0 {
+		signersForProvider = make(map[peer.ID]map[peer.ID]struct{}, len(cfg.SignersForProvider))
+		for i, signersCfg := range cfg.SignersForProvider {
+			providerID, err := peer.Decode(signersCfg.Provider)
+			if err != nil {
+				return nil, fmt.Errorf("error decoding provider id in signers policy %d: %s", i+1, err)
+			}
+			signers := signersForProvider[providerID]
+			if signers == nil {
+				signers = make(map[peer.ID]struct{}, len(signersCfg.Signers))
+				signersForProvider[providerID] = signers
+			}
+			for _, s := range signersCfg.Signers {
+				signerID, err := peer.Decode(s)
+				if err != nil {
+					return nil, fmt.Errorf("error decoding signer id in signers policy for provider %s: %s", signersCfg.Provider, err)
+				}
+				signers[signerID] = struct{}{}
+			}
+		}
+	}
+
 	return &Policy{
 		allow:              allow,
 		publish:            publish,
 		publishForProvider: pubForProvider,
+		signersForProvider: signersForProvider,
 	}, nil
 }
 
@@ -80,6 +107,19 @@ func (p *Policy) PublishAllowed(publisherID, providerID peer.ID) bool {
 		pubPolicy = p.publish
 	}
 	return pubPolicy.Eval(publisherID)
+}
+
+// SignAllowed returns true if the policy allows the signer's key to sign
+// advertisements for the identified provider: the signer is the provider, or
+// is listed for it in SignersForProvider. The publish policy plays no part.
+func (p *Policy) SignAllowed(signerID, providerID peer.ID) bool {
+	if signerID == providerID {
+		return true
+	}
+	p.rwmutex.RLock()
+	defer p.rwmutex.RUnlock()
+	_, ok := p.signersForProvider[providerID][signerID]
+	return ok
 }
 
 // Allow alters the policy to allow the specified peer. Returns true if the
@@ -125,6 +165,17 @@ func (p *Policy) Copy(other *Policy) {
 		p.publishForProvider = make(map[peer.ID]peerutil.Policy, len(other.publishForProvider))
 		for k, v := range other.publishForProvider {
 			p.publishForProvider[k] = peerutil.NewPolicy(v.Default(), v.Except()...)
+		}
+	}
+	p.signersForProvider = nil
+	if len(other.signersForProvider) != 0 {
+		p.signersForProvider = make(map[peer.ID]map[peer.ID]struct{}, len(other.signersForProvider))
+		for k, v := range other.signersForProvider {
+			signers := make(map[peer.ID]struct{}, len(v))
+			for s := range v {
+				signers[s] = struct{}{}
+			}
+			p.signersForProvider[k] = signers
 		}
 	}
 	other.rwmutex.RUnlock()

@@ -186,3 +186,57 @@ func TestCopyRemovesPublishersForProvider(t *testing.T) {
 	require.False(t, p.PublishAllowed(exceptID, prov), "removed entry still allows publisher")
 	require.True(t, p.PublishAllowed(prov, prov))
 }
+
+func TestSignersForProvider(t *testing.T) {
+	peers := random.Peers(3)
+	prov := peers[0]
+	signer := peers[1]
+	otherProv := peers[2]
+
+	// Publish is true, so every peer may publish for every provider. It does
+	// not let any peer sign for another provider.
+	p, err := policy.New(config.Policy{
+		Allow:   true,
+		Publish: true,
+		SignersForProvider: []config.SignersPolicy{{
+			Provider: prov.String(),
+			Signers:  []string{signer.String()},
+		}},
+	})
+	require.NoError(t, err)
+
+	require.True(t, p.SignAllowed(prov, prov), "provider should sign for itself")
+	require.True(t, p.SignAllowed(signer, prov), "listed signer should sign for its provider")
+	require.False(t, p.SignAllowed(otherID, prov), "publish policy should not allow signing")
+	require.True(t, p.PublishAllowed(otherID, prov))
+	require.False(t, p.SignAllowed(signer, otherProv), "signer is listed only for its provider")
+	require.False(t, p.SignAllowed(prov, otherProv))
+
+	// A reload without the entry removes it.
+	other, err := policy.New(config.Policy{Allow: true, Publish: true})
+	require.NoError(t, err)
+	p.Copy(other)
+	require.False(t, p.SignAllowed(signer, prov), "removed entry still allows signer")
+	require.True(t, p.SignAllowed(prov, prov))
+
+	// A reload with the entry adds it back.
+	other, err = policy.New(config.Policy{
+		Allow: true,
+		SignersForProvider: []config.SignersPolicy{{
+			Provider: prov.String(),
+			Signers:  []string{signer.String()},
+		}},
+	})
+	require.NoError(t, err)
+	p.Copy(other)
+	require.True(t, p.SignAllowed(signer, prov))
+
+	_, err = policy.New(config.Policy{
+		SignersForProvider: []config.SignersPolicy{{Provider: prov.String(), Signers: []string{"bad"}}},
+	})
+	require.ErrorContains(t, err, "signer id")
+	_, err = policy.New(config.Policy{
+		SignersForProvider: []config.SignersPolicy{{Provider: "bad"}},
+	})
+	require.ErrorContains(t, err, "provider id")
+}

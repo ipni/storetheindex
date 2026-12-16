@@ -60,12 +60,13 @@ var (
 	// advertisement whose signature, or the signature of one of its extended
 	// provider records, does not verify.
 	errInvalidAdvertSignature = fmt.Errorf("%w: invalid advertisement signature", ipnisync.ErrMalformed)
-	// errPublishNotAllowed is returned for an advertisement signed by a
-	// publisher that the policy does not allow to publish for its provider.
+	// errSignerNotAllowed is returned for an advertisement signed by a key
+	// that is not its provider's, and that SignersForProvider does not list
+	// for its provider.
 	// On the advertisement chain the policy can be reloaded, so a later sync
 	// may accept the ad. An entries block that fails this way can never be an
 	// entry chunk or a HAMT node, so entriesSyncError treats it as malformed.
-	errPublishNotAllowed = errors.New("advertisement signer not allowed to publish for provider")
+	errSignerNotAllowed = errors.New("advertisement not signed by its provider or by a signer listed for it")
 	// errMalformedHamt is wrapped by the errors of a HAMT whose structure does
 	// not match the HAMT specification.
 	errMalformedHamt = fmt.Errorf("%w: malformed HAMT", ipnisync.ErrMalformed)
@@ -136,7 +137,7 @@ func mkLinkSystem(ds datastore.Batching, reg *registry.Registry) ipld.LinkSystem
 			if isAdvertisement(n) {
 				// Verify that the signature is correct and the advertisement
 				// is valid.
-				provID, err := verifyAdvertisement(n, reg)
+				provID, err := verifyAdvertisement(n, c, reg)
 				if err != nil {
 					return err
 				}
@@ -154,7 +155,8 @@ func mkLinkSystem(ds datastore.Batching, reg *registry.Registry) ipld.LinkSystem
 	return lsys
 }
 
-func verifyAdvertisement(n ipld.Node, reg *registry.Registry) (peer.ID, error) {
+func verifyAdvertisement(n ipld.Node, adCid cid.Cid, reg *registry.Registry) (peer.ID, error) {
+	log := log.With("adCid", adCid)
 	ad, err := schema.UnwrapAdvertisement(n)
 	if err != nil {
 		log.Errorw("Cannot decode advertisement", "err", err)
@@ -184,17 +186,18 @@ func verifyAdvertisement(n ipld.Node, reg *registry.Registry) (peer.ID, error) {
 		return "", errInvalidAdvertSignature
 	}
 
-	// Verify that the advertisement is signed by the provider or by an allowed
-	// publisher.
+	// Verify that the advertisement is signed by the provider, or by a key
+	// listed for it in SignersForProvider. The publish policy, which decides
+	// which peer may serve the provider's chain, does not allow other signers.
 	switch {
 	case signerID == provID:
 		recordAdSigner(metrics.SignerProvider)
-	case reg.PublishAllowed(signerID, provID):
-		recordAdSigner(metrics.SignerAllowedPublisher)
+	case reg.SignAllowed(signerID, provID):
+		recordAdSigner(metrics.SignerListed)
 	default:
-		log.Errorw("Advertisement not signed by provider or allowed publisher", "provider", ad.Provider, "signer", signerID)
+		log.Errorw("Advertisement not signed by provider or listed signer", "provider", ad.Provider, "signer", signerID)
 		recordAdSigner(metrics.SignerNotAllowed)
-		return "", errPublishNotAllowed
+		return "", errSignerNotAllowed
 	}
 
 	return provID, nil
@@ -205,6 +208,32 @@ func recordAdSigner(result string) {
 	_ = stats.RecordWithTags(context.Background(),
 		[]tag.Mutator{tag.Upsert(metrics.Signer, result)},
 		metrics.AdSignerCount.M(1))
+}
+
+// adPublisherResult classifies the publisher check of a registry update for
+// an advertisement of provider published by publisher, given the update's
+// error. It returns false when the update failed for another reason.
+func adPublisherResult(publisher, provider peer.ID, err error) (string, bool) {
+	switch {
+	case errors.Is(err, registry.ErrCannotPublish):
+		return metrics.PublisherNotAllowed, true
+	case err != nil:
+		return "", false
+	case publisher == provider:
+		return metrics.PublisherProvider, true
+	default:
+		return metrics.PublisherAllowed, true
+	}
+}
+
+func recordAdPublisher(publisher, provider peer.ID, err error) {
+	result, ok := adPublisherResult(publisher, provider, err)
+	if !ok {
+		return
+	}
+	_ = stats.RecordWithTags(context.Background(),
+		[]tag.Mutator{tag.Upsert(metrics.Publisher, result)},
+		metrics.AdPublisherCount.M(1))
 }
 
 // adExtendedProviders returns the extended providers of ad for the registry,
@@ -406,6 +435,7 @@ func (ing *Ingester) ingestAd(
 	// allowed by policy to be registered.
 	log.Debug("Updating provider registry with latest ad info")
 	err = ing.reg.Update(ctx, headProvider, publisher, adCid, extendedProviders, lag)
+	recordAdPublisher(publisher.ID, headProvider.ID, err)
 	if err != nil {
 		// A registry.ErrMissingProviderAddr error is not considered a
 		// permanent adIngestMalformedErr error, because an advertisement added
@@ -574,7 +604,7 @@ func (ing *Ingester) ingestAd(
 // publisher's chain is still ingested. dagsync returns such an error for a
 // block over its size limit or an identity CID over the digest limit, and the
 // link system for a block that does not decode or that it takes for an
-// advertisement that is not valid. errPublishNotAllowed is malformed too: a
+// advertisement that is not valid. errSignerNotAllowed is malformed too: a
 // block the link system takes for an advertisement cannot be an entry chunk or
 // a HAMT node, whether or not the policy later allows its signer. Missing
 // content is not found. After any other error a later sync may succeed.
@@ -582,7 +612,7 @@ func entriesSyncError(err error, msg string) adIngestError {
 	wrappedErr := fmt.Errorf("%s: %w", msg, err)
 	switch {
 	case errors.Is(err, ipnisync.ErrMalformed),
-		errors.Is(err, errPublishNotAllowed):
+		errors.Is(err, errSignerNotAllowed):
 		return adIngestError{adIngestMalformedErr, wrappedErr}
 	case errors.Is(err, ipld.ErrNotExists{}) || strings.Contains(err.Error(), "content not found"):
 		return adIngestError{adIngestContentNotFound, wrappedErr}

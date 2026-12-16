@@ -184,15 +184,16 @@ Advertisement blocks are stored via the link system write opener
 1. decodes the node,
 2. if it is an advertisement, calls `verifyAdvertisement` (schema validation +
    signature verification); a bad signature, or a signer that is neither the
-   provider nor a publisher the policy allows for it, aborts the exchange.
+   provider nor a key that `SignersForProvider` lists for it, aborts the
+   exchange. The publish policy plays no part in this check.
    Each signature check increments `ingest/adsigner`
    (`storetheindex_ingest_adsigner`) tagged with `signer`: `provider` (signed
-   by the provider), `allowed_publisher` (signed by another key the policy
-   allows), `not_allowed` (rejected), `invalid` (the signature does not
-   verify; rejected) or `bad_provider` (the provider is not a valid peer ID,
-   so the signer cannot be checked against it; rejected before the signature
-   is checked). It counts checks, not distinct ads: an ad fetched again is
-   counted again,
+   by the provider), `listed_signer` (signed by another key that
+   `SignersForProvider` lists), `not_allowed` (rejected), `invalid` (the
+   signature does not verify; rejected) or `bad_provider` (the provider is not
+   a valid peer ID, so the signer cannot be checked against it; rejected before
+   the signature is checked). It counts checks, not distinct ads: an ad fetched
+   again is counted again,
 3. attributes downloaded bytes to the publisher's sync status if a byte counter
    is present in the context,
 4. writes the block to the temporary datastore (`dsTmp`).
@@ -327,8 +328,14 @@ For each ad:
   contextual advertisement leaves one context that lists no providers and
   clears the chain-level records and any other contexts, and an advertisement
   with no context ID clears them. Ingest then updates the provider in the
-  registry and classifies
-  the ad
+  registry. When the provider is new or its publisher changes, the registry
+  checks that the publish policy allows the publisher for the provider. Each
+  update increments `ingest/adpublisher` (`storetheindex_ingest_adpublisher`)
+  tagged with `publisher`: `provider` (the chain is published by its
+  provider), `allowed_publisher` (published by another peer, which the policy
+  allows or which is already the provider's registered publisher) or
+  `not_allowed` (rejected; the ad is not indexed). An update that fails for
+  another reason is not counted. Ingest then classifies the ad
   (`linksystem.go`):
   - **Removal** (`IsRm`): removes the provider context from the indexer core;
     no entries fetched.
