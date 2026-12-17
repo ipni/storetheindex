@@ -544,6 +544,13 @@ func (r *Registry) PublishAllowed(publisherID, providerID peer.ID) bool {
 	return r.policy.PublishAllowed(publisherID, providerID)
 }
 
+// SignAllowed checks if a key is allowed to sign advertisements for a
+// provider: it is the provider's own key, or is listed for the provider in
+// SignersForProvider.
+func (r *Registry) SignAllowed(signerID, providerID peer.ID) bool {
+	return r.policy.SignAllowed(signerID, providerID)
+}
+
 func (r *Registry) SetPolicy(policyCfg config.Policy) error {
 	newPol, err := policy.New(policyCfg)
 	if err != nil {

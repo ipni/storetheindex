@@ -129,7 +129,7 @@ kept up to date when they go quiet.
 | --- | --- | --- |
 | `FilterIPs` | `false` | If `true`, remove private, loopback, and unspecified IP addresses from provider and publisher address lists. |
 | `IgnoreBadAdsTime` | `2h` | How long to ignore a publisher after it published an unusable advertisement chain. |
-| `Policy` | see below | Allow / block rules for publishers and who may publish for whom. **Reloadable.** |
+| `Policy` | see below | Allow / block rules for publishers, who may publish for whom, and who may sign for whom. **Reloadable.** |
 | `PollInterval` | `24h` | After this long with no updates from a provider, start polling for its latest advertisement. |
 | `PollRetryAfter` | `5h` | Delay between poll attempts (and how often the poller looks for work). Should be smaller than `PollStopAfter` if you want more than one attempt. |
 | `PollStopAfter` | `336h` (2 weeks) | Give up polling and remove that provider’s indexed data after this long with no successful update. |
@@ -156,8 +156,9 @@ Each entry overrides poll timings for one provider:
 **Publishers** are peers that send advertisements to the indexer. **Providers**
 are the peers listed inside advertisements (where clients retrieve content).
 
-`Except`, `PublishExcept`, `PublishersForProvider[].Provider`, and
-`PublishersForProvider[].Except` are arrays (or a single field) of **libp2p
+`Except`, `PublishExcept`, `PublishersForProvider[].Provider`,
+`PublishersForProvider[].Except`, `SignersForProvider[].Provider` and
+`SignersForProvider[].Signers` are arrays (or a single field) of **libp2p
 peer ID strings**, for example `"12D3KooW…"`. They are not multiaddrs and not
 IP addresses.
 
@@ -165,9 +166,17 @@ IP addresses.
 | --- | --- | --- |
 | `Allow` | `true` | Default rule: allow everyone (`true`) or allow no one (`false`). |
 | `Except` | `[]` | Peer IDs that are exceptions to `Allow`. With `Allow: true` this is a deny-list; with `Allow: false` this is an allow-list. |
-| `Publish` | `true` | Default rule for whether a peer may publish advertisements for a *different* provider ID. |
+| `Publish` | `true` | Default rule for whether a peer may publish the advertisement chain of a *different* provider ID. It does not let the peer sign that provider's advertisements. |
 | `PublishExcept` | `[]` | Peer IDs that are exceptions to `Publish`. |
-| `PublishersForProvider` | `[]` | Optional finer rules: which publishers may act for a specific provider (see below). |
+| `PublishersForProvider` | `[]` | Optional finer rules: which publishers may act for a specific provider (see below). A provider's entry replaces `Publish` and `PublishExcept` for it. |
+| `SignersForProvider` | `[]` | Exceptions to the rule that an advertisement must be signed by its provider (see below). |
+
+An advertisement must be signed by its provider's own key. An advertisement
+signed by another key is rejected, and the sync of its chain stops there (see
+[ingestion.md](ingestion.md)), unless `SignersForProvider` lists that key for
+the provider. The publish rules (`Publish`, `PublishExcept`,
+`PublishersForProvider`) decide only which peer may publish a provider's chain;
+they never let a key sign for another provider.
 
 #### `PublishersForProvider` entries
 
@@ -176,6 +185,16 @@ IP addresses.
 | `Provider` | Provider peer ID this policy applies to. |
 | `Allow` | Default allow/block for publishing on behalf of that provider. |
 | `Except` | Publisher peer IDs that are exceptions to `Allow`. |
+
+#### `SignersForProvider` entries
+
+| Field | Meaning |
+| --- | --- |
+| `Provider` | Provider peer ID this entry applies to. |
+| `Signers` | Peer IDs whose keys may sign advertisements for that provider, besides its own. |
+
+Keep this list to providers whose existing chains already have advertisements
+signed by another key. A new provider should sign its own advertisements.
 
 ---
 

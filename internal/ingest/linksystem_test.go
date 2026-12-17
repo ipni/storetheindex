@@ -4,6 +4,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/ipfs/go-cid"
 	"github.com/ipni/go-libipni/ingest/schema"
 	"github.com/ipni/go-libipni/metadata"
 	"github.com/ipni/storetheindex/config"
@@ -11,6 +12,7 @@ import (
 	"github.com/ipni/storetheindex/internal/registry"
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/multiformats/go-multiaddr"
 	"github.com/stretchr/testify/require"
 	"go.opencensus.io/stats/view"
 )
@@ -52,17 +54,18 @@ func TestVerifyAdvertisementCountsSigner(t *testing.T) {
 		return key, id
 	}
 	provKey, provID := newKey()
-	pubKey, pubID := newKey()
+	signerKey, signerID := newKey()
 	otherKey, _ := newKey()
 
+	// Publish is true, so every peer may publish for the provider. That does
+	// not let any key sign for it: only a key listed in SignersForProvider.
 	reg, err := registry.New(t.Context(), config.Discovery{
 		Policy: config.Policy{
 			Allow:   true,
-			Publish: false,
-			PublishersForProvider: []config.PublishersPolicy{{
+			Publish: true,
+			SignersForProvider: []config.SignersPolicy{{
 				Provider: provID.String(),
-				Allow:    false,
-				Except:   []string{pubID.String()},
+				Signers:  []string{signerID.String()},
 			}},
 		},
 	}, nil)
@@ -86,7 +89,7 @@ func TestVerifyAdvertisementCountsSigner(t *testing.T) {
 	verify := func(ad schema.Advertisement) error {
 		n, err := ad.ToNode()
 		require.NoError(t, err)
-		_, err = verifyAdvertisement(n, reg)
+		_, err = verifyAdvertisement(n, cid.Undef, reg)
 		return err
 	}
 
@@ -97,8 +100,8 @@ func TestVerifyAdvertisementCountsSigner(t *testing.T) {
 		wantErr error
 	}{
 		{"signed by provider", func() schema.Advertisement { return signedAd(provKey) }, metrics.SignerProvider, nil},
-		{"signed by allowed publisher", func() schema.Advertisement { return signedAd(pubKey) }, metrics.SignerAllowedPublisher, nil},
-		{"signed by another key", func() schema.Advertisement { return signedAd(otherKey) }, metrics.SignerNotAllowed, errPublishNotAllowed},
+		{"signed by listed signer", func() schema.Advertisement { return signedAd(signerKey) }, metrics.SignerListed, nil},
+		{"signed by another key", func() schema.Advertisement { return signedAd(otherKey) }, metrics.SignerNotAllowed, errSignerNotAllowed},
 		{"invalid signature", func() schema.Advertisement {
 			// Addresses are covered by the signature.
 			ad := signedAd(provKey)
@@ -116,7 +119,7 @@ func TestVerifyAdvertisementCountsSigner(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			before := map[string]int64{}
-			for _, r := range []string{metrics.SignerProvider, metrics.SignerAllowedPublisher, metrics.SignerNotAllowed, metrics.SignerInvalid, metrics.SignerBadProvider} {
+			for _, r := range []string{metrics.SignerProvider, metrics.SignerListed, metrics.SignerNotAllowed, metrics.SignerInvalid, metrics.SignerBadProvider} {
 				before[r] = adSignerCount(t, r)
 			}
 			err := verify(tc.ad())
@@ -132,6 +135,50 @@ func TestVerifyAdvertisementCountsSigner(t *testing.T) {
 				}
 				require.Equal(t, want, adSignerCount(t, r), "result %s", r)
 			}
+		})
+	}
+}
+
+func TestAdPublisherResult(t *testing.T) {
+	newRegistry := func(publish bool) *registry.Registry {
+		reg, err := registry.New(t.Context(), config.Discovery{
+			Policy: config.Policy{Allow: true, Publish: publish},
+		}, nil)
+		require.NoError(t, err)
+		t.Cleanup(func() { reg.Close() })
+		return reg
+	}
+	addr, err := multiaddr.NewMultiaddr("/ip4/192.0.2.2/tcp/1234")
+	require.NoError(t, err)
+	newPeer := func() peer.AddrInfo {
+		_, pubKey, err := crypto.GenerateEd25519Key(nil)
+		require.NoError(t, err)
+		id, err := peer.IDFromPublicKey(pubKey)
+		require.NoError(t, err)
+		return peer.AddrInfo{ID: id, Addrs: []multiaddr.Multiaddr{addr}}
+	}
+	prov, pub := newPeer(), newPeer()
+
+	tests := []struct {
+		name      string
+		publish   bool
+		provider  peer.AddrInfo
+		publisher peer.AddrInfo
+		want      string
+		wantOK    bool
+	}{
+		{"published by provider", false, prov, prov, metrics.PublisherProvider, true},
+		{"published by allowed publisher", true, prov, pub, metrics.PublisherAllowed, true},
+		{"published by publisher not allowed", false, prov, pub, metrics.PublisherNotAllowed, true},
+		{"other registry error", true, peer.AddrInfo{ID: prov.ID}, pub, "", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := newRegistry(tc.publish)
+			err := reg.Update(t.Context(), tc.provider, tc.publisher, cid.Undef, nil, 0)
+			got, ok := adPublisherResult(tc.publisher.ID, tc.provider.ID, err)
+			require.Equal(t, tc.wantOK, ok, "update error: %v", err)
+			require.Equal(t, tc.want, got)
 		})
 	}
 }

@@ -21,17 +21,20 @@ var (
 	Location, _ = tag.NewKey("location")
 	// Signer is the result of checking who signed an advertisement.
 	Signer, _ = tag.NewKey("signer")
+	// Publisher is the result of checking which peer published an
+	// advertisement's chain.
+	Publisher, _ = tag.NewKey("publisher")
 )
 
 // Values of the Signer tag.
 const (
 	// SignerProvider: the advertisement is signed by its provider.
 	SignerProvider = "provider"
-	// SignerAllowedPublisher: the advertisement is signed by another key,
-	// which the policy allows to publish for the provider.
-	SignerAllowedPublisher = "allowed_publisher"
-	// SignerNotAllowed: the advertisement is signed by another key, which the
-	// policy does not allow to publish for the provider. It is rejected.
+	// SignerListed: the advertisement is signed by another key, which
+	// SignersForProvider lists for the provider.
+	SignerListed = "listed_signer"
+	// SignerNotAllowed: the advertisement is signed by another key, which
+	// SignersForProvider does not list for the provider. It is rejected.
 	SignerNotAllowed = "not_allowed"
 	// SignerInvalid: the advertisement's signature does not verify. It is
 	// rejected.
@@ -40,6 +43,21 @@ const (
 	// so its signer cannot be checked against it. It is rejected before its
 	// signature is checked.
 	SignerBadProvider = "bad_provider"
+)
+
+// Values of the Publisher tag.
+const (
+	// PublisherProvider: the advertisement's chain is published by its
+	// provider.
+	PublisherProvider = "provider"
+	// PublisherAllowed: the advertisement's chain is published by another
+	// peer, which the publish policy allows, or which was already registered
+	// as the provider's publisher.
+	PublisherAllowed = "allowed_publisher"
+	// PublisherNotAllowed: the advertisement's chain is published by another
+	// peer, which the publish policy does not allow for the provider. The
+	// advertisement is not indexed.
+	PublisherNotAllowed = "not_allowed"
 )
 
 // Measures
@@ -63,6 +81,7 @@ var (
 	NonRemoveAdCount       = stats.Int64("ingest/nonremoveadcount", "Number of non-removal advertisements", stats.UnitDimensionless)
 	RemoveAdCount          = stats.Int64("ingest/removeadcount", "Number of removal advertisements", stats.UnitDimensionless)
 	AdSignerCount          = stats.Int64("ingest/adsigner", "Number of advertisement signature checks, by who signed the advertisement", stats.UnitDimensionless)
+	AdPublisherCount       = stats.Int64("ingest/adpublisher", "Number of advertisement publisher checks, by which peer published the advertisement", stats.UnitDimensionless)
 )
 
 // Views
@@ -151,6 +170,11 @@ var (
 		Aggregation: view.Count(),
 		TagKeys:     []tag.Key{Signer},
 	}
+	AdPublisherView = &view.View{
+		Measure:     AdPublisherCount,
+		Aggregation: view.Count(),
+		TagKeys:     []tag.Key{Publisher},
+	}
 )
 
 var log = logging.Logger("indexer/metrics")
@@ -178,6 +202,7 @@ func Start(views []*view.View) http.Handler {
 		nonRemoveAdCountView,
 		removeAdCountView,
 		AdSignerView,
+		AdPublisherView,
 	)
 	if err != nil {
 		log.Errorf("cannot register metrics default views: %s", err)
