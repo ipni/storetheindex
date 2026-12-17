@@ -29,6 +29,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/multiformats/go-multiaddr"
 	"go.opencensus.io/stats"
+	"go.opencensus.io/tag"
 )
 
 const (
@@ -819,6 +820,12 @@ func (r *Registry) Update(ctx context.Context, provider, publisher peer.AddrInfo
 		if !r.policy.PublishAllowed(publisher.ID, info.AddrInfo.ID) {
 			return apierror.New(ErrCannotPublish, http.StatusForbidden)
 		}
+		// The change takes effect even if persisting the provider below
+		// fails: register stores it in memory first. A retry of the same ad
+		// then finds this publisher registered, so it is counted once.
+		if ok && info.Publisher.Validate() == nil {
+			recordPublisherChange(info, publisher, adCid)
+		}
 		info.Publisher = publisher.ID
 	}
 
@@ -842,6 +849,29 @@ func (r *Registry) Update(ctx context.Context, provider, publisher peer.AddrInfo
 	info.lastContactTime = now
 
 	return r.register(ctx, info)
+}
+
+// recordPublisherChange logs and counts that publisher replaces info.Publisher
+// as the publisher of the registered provider info. When the new publisher is
+// not the provider itself, it may be a peer taking over another publisher's
+// provider. When it is the provider itself, the provider now publishes its own
+// chain.
+func recordPublisherChange(info *ProviderInfo, publisher peer.AddrInfo, adCid cid.Cid) {
+	change := metrics.PublisherTakenOver
+	if publisher.ID == info.AddrInfo.ID {
+		change = metrics.PublisherReclaimed
+	}
+	log.Warnw("Provider's publisher changed",
+		"change", change,
+		"provider", info.AddrInfo.ID,
+		"previousPublisher", info.Publisher,
+		"previousPublisherAddr", info.PublisherAddr,
+		"newPublisher", publisher.ID,
+		"newPublisherAddrs", publisher.Addrs,
+		"adCid", adCid)
+	_ = stats.RecordWithTags(context.Background(),
+		[]tag.Mutator{tag.Upsert(metrics.PublisherChange, change)},
+		metrics.PublisherChangeCount.M(1))
 }
 
 func (r *Registry) register(ctx context.Context, info *ProviderInfo) error {

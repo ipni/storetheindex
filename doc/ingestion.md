@@ -335,7 +335,17 @@ For each ad:
   provider), `allowed_publisher` (published by another peer, which the policy
   allows or which is already the provider's registered publisher) or
   `not_allowed` (rejected; the ad is not indexed). An update that fails for
-  another reason is not counted. Ingest then classifies the ad
+  another reason is not counted. When an allowed update replaces the
+  publisher of a provider that already had one, the registry logs the warning
+  "Provider's publisher changed", naming the kind of change, the provider,
+  its previous publisher and the new one, and increments
+  `registry/publisherchange` (`storetheindex_registry_publisherchange`)
+  tagged with the same `change`: `taken_over` (another peer now publishes the
+  provider's chain) or `reclaimed` (the provider now publishes its chain
+  itself). A provider's first publisher is not counted. A provider whose
+  chain is served by two publisher peers, such as its own libp2p host and an
+  HTTP publisher with another peer ID, changes publisher, and is logged and
+  counted, each time the other one is synced. Ingest then classifies the ad
   (`linksystem.go`):
   - **Removal** (`IsRm`): removes the provider context from the indexer core;
     no entries fetched.

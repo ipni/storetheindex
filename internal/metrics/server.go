@@ -24,6 +24,9 @@ var (
 	// Publisher is the result of checking which peer published an
 	// advertisement's chain.
 	Publisher, _ = tag.NewKey("publisher")
+	// PublisherChange is the kind of change of a registered provider's
+	// publisher.
+	PublisherChange, _ = tag.NewKey("change")
 )
 
 // Values of the Signer tag.
@@ -43,6 +46,14 @@ const (
 	// so its signer cannot be checked against it. It is rejected before its
 	// signature is checked.
 	SignerBadProvider = "bad_provider"
+)
+
+// Values of the PublisherChange tag.
+const (
+	// PublisherTakenOver: another peer now publishes the provider's chain.
+	PublisherTakenOver = "taken_over"
+	// PublisherReclaimed: the provider now publishes its chain itself.
+	PublisherReclaimed = "reclaimed"
 )
 
 // Values of the Publisher tag.
@@ -82,6 +93,7 @@ var (
 	RemoveAdCount          = stats.Int64("ingest/removeadcount", "Number of removal advertisements", stats.UnitDimensionless)
 	AdSignerCount          = stats.Int64("ingest/adsigner", "Number of advertisement signature checks, by who signed the advertisement", stats.UnitDimensionless)
 	AdPublisherCount       = stats.Int64("ingest/adpublisher", "Number of advertisement publisher checks, by which peer published the advertisement", stats.UnitDimensionless)
+	PublisherChangeCount   = stats.Int64("registry/publisherchange", "Number of times a registered provider's publisher changed, by kind of change", stats.UnitDimensionless)
 )
 
 // Views
@@ -175,6 +187,11 @@ var (
 		Aggregation: view.Count(),
 		TagKeys:     []tag.Key{Publisher},
 	}
+	PublisherChangeView = &view.View{
+		Measure:     PublisherChangeCount,
+		Aggregation: view.Count(),
+		TagKeys:     []tag.Key{PublisherChange},
+	}
 )
 
 var log = logging.Logger("indexer/metrics")
@@ -203,6 +220,7 @@ func Start(views []*view.View) http.Handler {
 		removeAdCountView,
 		AdSignerView,
 		AdPublisherView,
+		PublisherChangeView,
 	)
 	if err != nil {
 		log.Errorf("cannot register metrics default views: %s", err)
