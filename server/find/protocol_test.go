@@ -125,6 +125,10 @@ func TestProviderInfo(t *testing.T) {
 }
 
 func TestGetStats(t *testing.T) {
+	// Pause before the context below starts its timer, not after: a parallel
+	// test only resumes once the serial tests finish, which can take longer
+	// than the timeout.
+	t.Parallel()
 	ind := initPebbleIndex(t, false)
 	reg := initRegistry(t)
 
@@ -409,7 +413,6 @@ func removeProviderTest(ctx context.Context, t *testing.T, c *client.Client, ind
 }
 
 func getStatsTest(ctx context.Context, t *testing.T, ind indexer.Interface, refreshStats func(), c *client.Client) {
-	t.Parallel()
 	mhs := random.Multihashes(15)
 	p, err := peer.Decode(providerID)
 	require.NoError(t, err)
