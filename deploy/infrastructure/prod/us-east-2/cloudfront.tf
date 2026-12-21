@@ -1,7 +1,6 @@
 locals {
-  direct_sf_cid_contact_origin_id   = "${local.environment_name}_${local.region}_direct_sf"
-  direct_sf2_cid_contact_origin_id  = "${local.environment_name}_${local.region}_direct_sf2"
-  direct_berg_cid_contact_origin_id = "${local.environment_name}_${local.region}_direct_berg"
+  direct_sf_cid_contact_origin_id  = "${local.environment_name}_${local.region}_direct_sf"
+  direct_sf2_cid_contact_origin_id = "${local.environment_name}_${local.region}_direct_sf2"
 
   primary_origin_id = local.direct_sf_cid_contact_origin_id
   primary_domain    = "cid.contact"
@@ -61,22 +60,6 @@ resource "aws_cloudfront_distribution" "cdn" {
   origin {
     domain_name = "sf2.${local.primary_domain}"
     origin_id   = local.direct_sf2_cid_contact_origin_id
-    custom_origin_config {
-      http_port              = 80
-      https_port             = 443
-      origin_protocol_policy = "https-only"
-      origin_ssl_protocols   = ["SSLv3", "TLSv1", "TLSv1.1", "TLSv1.2"]
-    }
-    origin_shield {
-      enabled              = true
-      origin_shield_region = local.region
-    }
-  }
-
-  # berg - direct origin
-  origin {
-    domain_name = "berg.${local.primary_domain}"
-    origin_id   = local.direct_berg_cid_contact_origin_id
     custom_origin_config {
       http_port              = 80
       https_port             = 443
