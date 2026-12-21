@@ -67,6 +67,8 @@ func (c *cachedStats) refresh() {
 		if newResult.errEntriesCount == nil && s != nil {
 			newResult.entriesCount = int64(s.MultihashCount)
 		}
+	} else {
+		newResult.errEntriesCount = indexer.ErrStatsNotSupported
 	}
 	var size int64
 	size, newResult.errEntriesEstimate = c.indexer.Size()
