@@ -1,8 +1,13 @@
 locals {
-  direct_sf_cid_contact_origin_id  = "${local.environment_name}_${local.region}_direct_sf"
-  direct_sf2_cid_contact_origin_id = "${local.environment_name}_${local.region}_direct_sf2"
+  direct_sf_cid_contact_origin_id    = "${local.environment_name}_${local.region}_direct_sf"
+  direct_sf2_cid_contact_origin_id   = "${local.environment_name}_${local.region}_direct_sf2"
+  direct_chic1_cid_contact_origin_id = "${local.environment_name}_${local.region}_direct_chic1"
+  direct_amst1_cid_contact_origin_id = "${local.environment_name}_${local.region}_direct_amst1"
 
-  primary_origin_id = local.direct_sf_cid_contact_origin_id
+  # Every behaviour, /sync/status included, but carmirror and metering, which
+  # only sf serves. sf and sf2 will be decommissioned. To move cid.contact to
+  # amst1, set this to direct_amst1_cid_contact_origin_id and apply.
+  primary_origin_id = local.direct_chic1_cid_contact_origin_id
   primary_domain    = "cid.contact"
   cdn_subdomain     = "cdn"
   cf_log_bucket     = "${local.environment_name}-${local.region}-cf-log"
@@ -65,6 +70,42 @@ resource "aws_cloudfront_distribution" "cdn" {
       https_port             = 443
       origin_protocol_policy = "https-only"
       origin_ssl_protocols   = ["SSLv3", "TLSv1", "TLSv1.1", "TLSv1.2"]
+    }
+    origin_shield {
+      enabled              = true
+      origin_shield_region = local.region
+    }
+  }
+
+  # chic1 - direct origin, the primary
+  origin {
+    domain_name = "chic1.${local.primary_domain}"
+    origin_id   = local.direct_chic1_cid_contact_origin_id
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      # TLSv1.2 is the highest CloudFront accepts here: there is no TLSv1.3
+      # value for origins.
+      origin_ssl_protocols = ["TLSv1.2"]
+    }
+    origin_shield {
+      enabled              = true
+      origin_shield_region = local.region
+    }
+  }
+
+  # amst1 - direct origin, standby: no behaviour uses it
+  origin {
+    domain_name = "amst1.${local.primary_domain}"
+    origin_id   = local.direct_amst1_cid_contact_origin_id
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      # TLSv1.2 is the highest CloudFront accepts here: there is no TLSv1.3
+      # value for origins.
+      origin_ssl_protocols = ["TLSv1.2"]
     }
     origin_shield {
       enabled              = true
