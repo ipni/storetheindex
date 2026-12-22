@@ -53,7 +53,9 @@ resource "aws_cloudfront_distribution" "cdn" {
       http_port              = 80
       https_port             = 443
       origin_protocol_policy = "https-only"
-      origin_ssl_protocols   = ["SSLv3", "TLSv1", "TLSv1.1", "TLSv1.2"]
+      # TLSv1.2 is the highest CloudFront accepts here: there is no TLSv1.3
+      # value for origins.
+      origin_ssl_protocols = ["TLSv1.2"]
     }
     origin_shield {
       enabled              = true
@@ -69,7 +71,9 @@ resource "aws_cloudfront_distribution" "cdn" {
       http_port              = 80
       https_port             = 443
       origin_protocol_policy = "https-only"
-      origin_ssl_protocols   = ["SSLv3", "TLSv1", "TLSv1.1", "TLSv1.2"]
+      # TLSv1.2 is the highest CloudFront accepts here: there is no TLSv1.3
+      # value for origins.
+      origin_ssl_protocols = ["TLSv1.2"]
     }
     origin_shield {
       enabled              = true
