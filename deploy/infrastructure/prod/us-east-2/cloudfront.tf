@@ -3,6 +3,9 @@ locals {
   direct_sf2_cid_contact_origin_id   = "${local.environment_name}_${local.region}_direct_sf2"
   direct_chic1_cid_contact_origin_id = "${local.environment_name}_${local.region}_direct_chic1"
   direct_amst1_cid_contact_origin_id = "${local.environment_name}_${local.region}_direct_amst1"
+  # The CAR mirror's R2 bucket on Cloudflare (ipni/terraform-deployments,
+  # cloudflare/ipni.io-public-utilities/carmirror.tf).
+  carmirror_r2_origin_id = "${local.environment_name}_${local.region}_carmirror_r2"
 
   # Every behaviour, /sync/status and metering included, but carmirror, which
   # only sf serves. sf and sf2 will be decommissioned. To move cid.contact to
@@ -97,6 +100,21 @@ resource "aws_cloudfront_distribution" "cdn" {
     origin_shield {
       enabled              = true
       origin_shield_region = local.region
+    }
+  }
+
+  # The CAR mirror in R2, public and read-only at carmirror.ipni.io. Its keys
+  # are <file> at the top of the bucket, so the carmirror behaviours strip
+  # /carmirror with the carmirror_path function. No origin shield: Cloudflare
+  # is in front of the bucket already.
+  origin {
+    domain_name = "carmirror.ipni.io"
+    origin_id   = local.carmirror_r2_origin_id
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
     }
   }
 
@@ -261,16 +279,22 @@ resource "aws_cloudfront_distribution" "cdn" {
   }
 
   # Appended so existing ordered_cache_behavior indexes stay put.
-  # Origin is sf for now (writes happen there); switch target_origin_id
-  # when that changes. TTL matches default_cache_behavior: publisher .head
-  # files are overwritten as the chain advances, so this cannot be year-long.
-  # 404s still use the distribution custom_error_response (20m).
+  # Served from R2, which indexerschic1 writes to, instead of sf, which is
+  # being taken out of service. TTL matches default_cache_behavior: publisher
+  # .head files are overwritten as the chain advances, so this cannot be
+  # year-long. 404s still use the distribution custom_error_response (20m).
+  # R2's public domain has no listing, so ?list requests get no listing.
   ordered_cache_behavior {
     path_pattern     = "carmirror"
     allowed_methods  = ["GET", "HEAD", "OPTIONS"]
     cached_methods   = ["GET", "HEAD", "OPTIONS"]
-    target_origin_id = local.direct_sf_cid_contact_origin_id
+    target_origin_id = local.carmirror_r2_origin_id
     cache_policy_id  = aws_cloudfront_cache_policy.carmirror.id
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.carmirror_path.arn
+    }
 
     compress               = false
     viewer_protocol_policy = "redirect-to-https"
@@ -280,8 +304,13 @@ resource "aws_cloudfront_distribution" "cdn" {
     path_pattern     = "carmirror/*"
     allowed_methods  = ["GET", "HEAD", "OPTIONS"]
     cached_methods   = ["GET", "HEAD", "OPTIONS"]
-    target_origin_id = local.direct_sf_cid_contact_origin_id
+    target_origin_id = local.carmirror_r2_origin_id
     cache_policy_id  = aws_cloudfront_cache_policy.carmirror.id
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.carmirror_path.arn
+    }
 
     compress               = false
     viewer_protocol_policy = "redirect-to-https"
@@ -352,6 +381,28 @@ resource "aws_cloudfront_cache_policy" "providers" {
     enable_accept_encoding_brotli = true
     enable_accept_encoding_gzip   = true
   }
+}
+
+# cid.contact/carmirror/<file> is <file> at the top of the R2 bucket, so drop
+# the /carmirror prefix before the request goes to the origin. cloudfront-js-1.0
+# because the pinned AWS provider (5.2.0) predates 2.0.
+resource "aws_cloudfront_function" "carmirror_path" {
+  name    = "carmirror-path"
+  runtime = "cloudfront-js-1.0"
+  comment = "Strip /carmirror for the CAR mirror in R2"
+  publish = true
+  code    = <<-EOT
+    function handler(event) {
+      var request = event.request;
+      var uri = request.uri;
+      if (uri.indexOf('/carmirror/') === 0) {
+        request.uri = uri.substring('/carmirror'.length);
+      } else if (uri === '/carmirror') {
+        request.uri = '/';
+      }
+      return request;
+    }
+  EOT
 }
 
 resource "aws_cloudfront_cache_policy" "carmirror" {
