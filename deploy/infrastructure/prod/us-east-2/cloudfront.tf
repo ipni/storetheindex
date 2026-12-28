@@ -4,9 +4,10 @@ locals {
   direct_chic1_cid_contact_origin_id = "${local.environment_name}_${local.region}_direct_chic1"
   direct_amst1_cid_contact_origin_id = "${local.environment_name}_${local.region}_direct_amst1"
 
-  # Every behaviour, /sync/status included, but carmirror and metering, which
+  # Every behaviour, /sync/status and metering included, but carmirror, which
   # only sf serves. sf and sf2 will be decommissioned. To move cid.contact to
-  # amst1, set this to direct_amst1_cid_contact_origin_id and apply.
+  # amst1, set this to direct_amst1_cid_contact_origin_id and apply; amst1
+  # must then serve /metering/providers too (ipni/infra#352 is chic1 only).
   primary_origin_id = local.direct_chic1_cid_contact_origin_id
   primary_domain    = "cid.contact"
   cdn_subdomain     = "cdn"
@@ -287,13 +288,14 @@ resource "aws_cloudfront_distribution" "cdn" {
   }
 
   # Appended so existing ordered_cache_behavior indexes stay put. The metering
-  # report is read from sf's admin API, where sf's Traefik routes only this
-  # path. It changes once per metering scan, so the providers TTL is enough.
+  # report is read from the primary origin's admin API, where its ingress
+  # routes only GET and HEAD of this path (ipni/infra#352 for chic1). It
+  # changes once per metering scan, so the providers TTL is enough.
   ordered_cache_behavior {
     path_pattern     = "metering/providers"
     allowed_methods  = ["GET", "HEAD", "OPTIONS"]
     cached_methods   = ["GET", "HEAD", "OPTIONS"]
-    target_origin_id = local.direct_sf_cid_contact_origin_id
+    target_origin_id = local.primary_origin_id
     cache_policy_id  = aws_cloudfront_cache_policy.providers.id
 
     compress               = true
