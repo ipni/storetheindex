@@ -1,16 +1,14 @@
 locals {
-  direct_sf_cid_contact_origin_id    = "${local.environment_name}_${local.region}_direct_sf"
-  direct_sf2_cid_contact_origin_id   = "${local.environment_name}_${local.region}_direct_sf2"
   direct_chic1_cid_contact_origin_id = "${local.environment_name}_${local.region}_direct_chic1"
   direct_amst1_cid_contact_origin_id = "${local.environment_name}_${local.region}_direct_amst1"
   # The CAR mirror's R2 bucket on Cloudflare (ipni/terraform-deployments,
   # cloudflare/ipni.io-public-utilities/carmirror.tf).
   carmirror_r2_origin_id = "${local.environment_name}_${local.region}_carmirror_r2"
 
-  # Every behaviour, /sync/status and metering included, but carmirror, which
-  # only sf serves. sf and sf2 will be decommissioned. To move cid.contact to
-  # amst1, set this to direct_amst1_cid_contact_origin_id and apply; amst1
-  # must then serve /metering/providers too (ipni/infra#352 is chic1 only).
+  # Every behaviour, /sync/status and metering included, but carmirror, which R2
+  # serves. To move cid.contact to amst1, set this to
+  # direct_amst1_cid_contact_origin_id and apply; amst1 must then serve
+  # /metering/providers too (ipni/infra#352 is chic1 only).
   primary_origin_id = local.direct_chic1_cid_contact_origin_id
   primary_domain    = "cid.contact"
   cdn_subdomain     = "cdn"
@@ -48,42 +46,6 @@ resource "aws_cloudfront_distribution" "cdn" {
   #    prefix          = "${local.environment_name}_${local.region}"
   #  }
 
-
-  # sf - direct origin
-  origin {
-    domain_name = "sf.${local.primary_domain}"
-    origin_id   = local.direct_sf_cid_contact_origin_id
-    custom_origin_config {
-      http_port              = 80
-      https_port             = 443
-      origin_protocol_policy = "https-only"
-      # TLSv1.2 is the highest CloudFront accepts here: there is no TLSv1.3
-      # value for origins.
-      origin_ssl_protocols = ["TLSv1.2"]
-    }
-    origin_shield {
-      enabled              = true
-      origin_shield_region = local.region
-    }
-  }
-
-  # sf2 - direct origin
-  origin {
-    domain_name = "sf2.${local.primary_domain}"
-    origin_id   = local.direct_sf2_cid_contact_origin_id
-    custom_origin_config {
-      http_port              = 80
-      https_port             = 443
-      origin_protocol_policy = "https-only"
-      # TLSv1.2 is the highest CloudFront accepts here: there is no TLSv1.3
-      # value for origins.
-      origin_ssl_protocols = ["TLSv1.2"]
-    }
-    origin_shield {
-      enabled              = true
-      origin_shield_region = local.region
-    }
-  }
 
   # chic1 - direct origin, the primary
   origin {
@@ -279,10 +241,10 @@ resource "aws_cloudfront_distribution" "cdn" {
   }
 
   # Appended so existing ordered_cache_behavior indexes stay put.
-  # Served from R2, which indexerschic1 writes to, instead of sf, which is
-  # being taken out of service. TTL matches default_cache_behavior: publisher
-  # .head files are overwritten as the chain advances, so this cannot be
-  # year-long. 404s still use the distribution custom_error_response (20m).
+  # Served from R2, which indexerschic1 writes to. TTL matches
+  # default_cache_behavior: publisher .head files are overwritten as the chain
+  # advances, so this cannot be year-long. 404s still use the distribution
+  # custom_error_response (20m).
   # R2's public domain has no listing, so ?list requests get no listing.
   ordered_cache_behavior {
     path_pattern     = "carmirror"

@@ -98,7 +98,7 @@ func TestLocalConfigResolvesMirrorDir(t *testing.T) {
           "Type": "http",
           "Compress": "gzip",
           "HTTP": {
-            "BaseURL": "https://sf.cid.contact/carmirror/"
+            "BaseURL": "https://carmirror.ipni.io/"
           }
         }
       ]
@@ -109,7 +109,7 @@ func TestLocalConfigResolvesMirrorDir(t *testing.T) {
 	cfg, err := config.Load(cfgFile)
 	require.NoError(t, err)
 	require.Equal(t, config.MainModeReadWrite, cfg.Ingest.AdvertisementMirror.MainMode)
-	require.Equal(t, "https://sf.cid.contact/carmirror/", cfg.Ingest.AdvertisementMirror.External[0].HTTP.BaseURL)
+	require.Equal(t, "https://carmirror.ipni.io/", cfg.Ingest.AdvertisementMirror.External[0].HTTP.BaseURL)
 
 	require.NoError(t, resolveRelativeMirrorPaths(cfg, cfgFile))
 	require.True(t, filepath.IsAbs(cfg.Ingest.AdvertisementMirror.Main.Local.BasePath))
